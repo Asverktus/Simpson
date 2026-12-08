@@ -1,5 +1,4 @@
-using System;
-using System.Collections.Generic;
+п»їusing System;
 using System.Drawing;
 using System.Globalization;
 using System.Threading.Tasks;
@@ -9,19 +8,38 @@ namespace Simpson
 {
   public partial class Form1 : Form
   {
-    private const int MaxPrecisionDigits = 7;
+    private TextBox textBoxFunction;
+    private TextBox textBoxA;
+    private TextBox textBoxB;
+    private TextBox textBoxEpsilon;
 
+    private CheckBox checkBoxRectangles;
+    private CheckBox checkBoxTrapezoids;
+    private CheckBox checkBoxSimpson;
+
+    private Label labelRectanglesResult;
+    private Label labelRectanglesN;
+    private Label labelTrapezoidsResult;
+    private Label labelTrapezoidsN;
+    private Label labelSimpsonResult;
+    private Label labelSimpsonN;
+
+    private Panel panelGraph;
     private DataGridView dataGridViewHistory;
-    private FlowLayoutPanel graphMethodPanel;
+
+    private ComboBox comboBoxGraphMethod;
+    private Button buttonCalculate;
+    private Button buttonGenerate;
+    private Button buttonClear;
+
+    private Func<double, double> currentFunction;
+    private double currentA;
+    private double currentB;
+    private bool isCalculating;
 
     private IntegralResult rectangleResult;
     private IntegralResult trapezoidResult;
     private IntegralResult simpsonResult;
-
-    private string selectedGraphMethod;
-
-    private bool isCalculating;
-    private bool isAdjustingEpsilon;
 
     private static readonly Random random = new Random();
 
@@ -29,667 +47,981 @@ namespace Simpson
     {
       InitializeComponent();
 
-      InitializeHistoryTable();
-      InitializeGraphMethodSelector();
+      BuildInterface();
 
-      textBoxFunction.TextChanged += Input_TextChanged;
-      textBoxA.TextChanged += Input_TextChanged;
-      textBoxB.TextChanged += Input_TextChanged;
+      Text = "РњРµС‚РѕРґ РЎРёРјРїСЃРѕРЅР° вЂ” С‡РёСЃР»РµРЅРЅРѕРµ РёРЅС‚РµРіСЂРёСЂРѕРІР°РЅРёРµ";
+      StartPosition = FormStartPosition.CenterScreen;
+      MinimumSize = new Size(850, 650);
+      Size = new Size(1200, 850);
+    }
 
-      textBoxEpsilon.TextChanged += Epsilon_TextChanged;
+    // Р’РµСЃСЊ РёРЅС‚РµСЂС„РµР№СЃ СЃРѕР·РґР°С‘С‚СЃСЏ Р·РґРµСЃСЊ.
+    // Form1.Designer.cs РѕСЃС‚Р°С‘С‚СЃСЏ СЃС‚Р°РЅРґР°СЂС‚РЅС‹Рј С„Р°Р№Р»РѕРј Visual Studio.
+    private void BuildInterface()
+    {
+      var root = new TableLayoutPanel
+      {
+        Dock = DockStyle.Fill,
+        ColumnCount = 1,
+        RowCount = 4,
+        Padding = new Padding(10, 35, 10, 58)
+      };
 
-      checkBoxRectangles.CheckedChanged += MethodCheckBox_CheckedChanged;
-      checkBoxTrapezoids.CheckedChanged += MethodCheckBox_CheckedChanged;
-      checkBoxSimpson.CheckedChanged += MethodCheckBox_CheckedChanged;
+      root.RowStyles.Add(new RowStyle(SizeType.Absolute, 125));
+      root.RowStyles.Add(new RowStyle(SizeType.Absolute, 75));
+      root.RowStyles.Add(new RowStyle(SizeType.Percent, 58));
+      root.RowStyles.Add(new RowStyle(SizeType.Percent, 42));
+
+      Controls.Add(root);
+
+      // Р’РІРѕРґ РёСЃС…РѕРґРЅС‹С… РґР°РЅРЅС‹С….
+      var inputGroup = new GroupBox
+      {
+        Text = "РСЃС…РѕРґРЅС‹Рµ РґР°РЅРЅС‹Рµ",
+        Dock = DockStyle.Fill,
+        Padding = new Padding(10)
+      };
+
+      var inputFlow = new FlowLayoutPanel
+      {
+        Dock = DockStyle.Fill,
+        WrapContents = true,
+        AutoScroll = true
+      };
+
+      textBoxFunction = CreateInput("sin(x) + x^2", 220);
+      textBoxA = CreateInput("0", 100);
+      textBoxB = CreateInput("3.14", 100);
+      textBoxEpsilon = CreateInput("0.001", 100);
+
+      inputFlow.Controls.Add(CreateInputGroup("Р¤СѓРЅРєС†РёСЏ f(x)", textBoxFunction));
+      inputFlow.Controls.Add(CreateInputGroup("Р›РµРІР°СЏ РіСЂР°РЅРёС†Р° a", textBoxA));
+      inputFlow.Controls.Add(CreateInputGroup("РџСЂР°РІР°СЏ РіСЂР°РЅРёС†Р° b", textBoxB));
+      inputFlow.Controls.Add(CreateInputGroup("РўРѕС‡РЅРѕСЃС‚СЊ Оµ", textBoxEpsilon));
+
+      inputGroup.Controls.Add(inputFlow);
+      root.Controls.Add(inputGroup, 0, 0);
+
+      // Р’С‹Р±РѕСЂ РјРµС‚РѕРґРѕРІ.
+      var methodsGroup = new GroupBox
+      {
+        Text = "РњРµС‚РѕРґС‹ РёРЅС‚РµРіСЂРёСЂРѕРІР°РЅРёСЏ",
+        Dock = DockStyle.Fill
+      };
+
+      var methodsFlow = new FlowLayoutPanel
+      {
+        Dock = DockStyle.Fill,
+        Padding = new Padding(10),
+        WrapContents = false
+      };
+
+      checkBoxRectangles = new CheckBox
+      {
+        Text = "РњРµС‚РѕРґ РїСЂСЏРјРѕСѓРіРѕР»СЊРЅРёРєРѕРІ",
+        Checked = true,
+        AutoSize = true,
+        Margin = new Padding(10)
+      };
+
+      checkBoxTrapezoids = new CheckBox
+      {
+        Text = "РњРµС‚РѕРґ С‚СЂР°РїРµС†РёР№",
+        Checked = true,
+        AutoSize = true,
+        Margin = new Padding(10)
+      };
+
+      checkBoxSimpson = new CheckBox
+      {
+        Text = "РњРµС‚РѕРґ РЎРёРјРїСЃРѕРЅР°",
+        Checked = true,
+        AutoSize = true,
+        Margin = new Padding(10)
+      };
+
+      methodsFlow.Controls.Add(checkBoxRectangles);
+      methodsFlow.Controls.Add(checkBoxTrapezoids);
+      methodsFlow.Controls.Add(checkBoxSimpson);
+
+      methodsGroup.Controls.Add(methodsFlow);
+      root.Controls.Add(methodsGroup, 0, 1);
+
+      // Р¦РµРЅС‚СЂР°Р»СЊРЅР°СЏ РѕР±Р»Р°СЃС‚СЊ: РіСЂР°С„РёРє Рё СЂРµР·СѓР»СЊС‚Р°С‚С‹.
+      var center = new TableLayoutPanel
+      {
+        Dock = DockStyle.Fill,
+        ColumnCount = 2,
+        RowCount = 1
+      };
+
+      center.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 65));
+      center.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 35));
+
+      var graphGroup = new GroupBox
+      {
+        Text = "Р“СЂР°С„РёРє С„СѓРЅРєС†РёРё",
+        Dock = DockStyle.Fill,
+        Padding = new Padding(8)
+      };
+
+      var graphLayout = new TableLayoutPanel
+      {
+        Dock = DockStyle.Fill,
+        ColumnCount = 1,
+        RowCount = 2
+      };
+
+      graphLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
+      graphLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+
+      comboBoxGraphMethod = new ComboBox
+      {
+        DropDownStyle = ComboBoxStyle.DropDownList,
+        Width = 220,
+        Margin = new Padding(5)
+      };
+
+      comboBoxGraphMethod.Items.AddRange(new object[]
+{
+    "РњРµС‚РѕРґ РїСЂСЏРјРѕСѓРіРѕР»СЊРЅРёРєРѕРІ",
+    "РњРµС‚РѕРґ С‚СЂР°РїРµС†РёР№",
+    "РњРµС‚РѕРґ РЎРёРјРїСЃРѕРЅР°"
+});
+
+      comboBoxGraphMethod.SelectedIndex = 0;
+      comboBoxGraphMethod.SelectedIndexChanged +=
+          (_, _) => panelGraph.Invalidate();
+
+      panelGraph = new Panel
+      {
+        Dock = DockStyle.Fill,
+        BackColor = Color.White,
+        BorderStyle = BorderStyle.FixedSingle
+      };
 
       panelGraph.Paint += PanelGraph_Paint;
 
-      рассчитатьToolStripMenuItem.Click += CalculateToolStripMenuItem_Click;
-      сгенерироватьДанныеToolStripMenuItem.Click += GenerateDataToolStripMenuItem_Click;
-      очиститьToolStripMenuItem.Click += ClearToolStripMenuItem_Click;
-      выходToolStripMenuItem.Click += ExitToolStripMenuItem_Click;
-      оПрограммеToolStripMenuItem.Click += AboutToolStripMenuItem_Click;
+      graphLayout.Controls.Add(comboBoxGraphMethod, 0, 0);
+      graphLayout.Controls.Add(panelGraph, 0, 1);
+      graphGroup.Controls.Add(graphLayout);
 
-      panelGraph.Invalidate();
-    }
-
-    // Создание таблицы истории.
-    private void InitializeHistoryTable()
-    {
-      dataGridViewHistory = new DataGridView();
-
-      dataGridViewHistory.Dock = DockStyle.Fill;
-      dataGridViewHistory.ReadOnly = true;
-      dataGridViewHistory.AllowUserToAddRows = false;
-      dataGridViewHistory.AllowUserToDeleteRows = false;
-      dataGridViewHistory.AutoSizeColumnsMode =
-          DataGridViewAutoSizeColumnsMode.Fill;
-
-      dataGridViewHistory.RowHeadersVisible = false;
-      dataGridViewHistory.SelectionMode =
-          DataGridViewSelectionMode.FullRowSelect;
-
-      dataGridViewHistory.Columns.Add("columnMethod", "Метод");
-      dataGridViewHistory.Columns.Add("columnIteration", "Итерация");
-      dataGridViewHistory.Columns.Add("columnN", "Количество разбиений");
-      dataGridViewHistory.Columns.Add("columnResult", "Значение интеграла");
-      dataGridViewHistory.Columns.Add("columnError", "Погрешность");
-
-      groupBoxHistory.Controls.Add(dataGridViewHistory);
-    }
-
-    // Создание панели переключения графиков.
-    private void InitializeGraphMethodSelector()
-    {
-      graphMethodPanel = new FlowLayoutPanel();
-
-      graphMethodPanel.Location = new Point(10, 25);
-      graphMethodPanel.Size = new Size(
-          groupBoxGraph.ClientSize.Width - 20,
-          30);
-
-      graphMethodPanel.Anchor =
-          AnchorStyles.Top |
-          AnchorStyles.Left |
-          AnchorStyles.Right;
-
-      graphMethodPanel.FlowDirection = FlowDirection.LeftToRight;
-      graphMethodPanel.WrapContents = false;
-      graphMethodPanel.AutoScroll = true;
-      graphMethodPanel.BackColor = Color.Transparent;
-
-      groupBoxGraph.Controls.Add(graphMethodPanel);
-
-      panelGraph.Location = new Point(10, 60);
-
-      panelGraph.Size = new Size(
-          groupBoxGraph.ClientSize.Width - 20,
-          groupBoxGraph.ClientSize.Height - 70);
-
-      panelGraph.Anchor =
-          AnchorStyles.Top |
-          AnchorStyles.Bottom |
-          AnchorStyles.Left |
-          AnchorStyles.Right;
-
-      panelGraph.BringToFront();
-    }
-
-    // Создание кнопок доступных методов.
-    private void RefreshGraphMethodButtons()
-    {
-      while (graphMethodPanel.Controls.Count > 0)
+      var resultsGroup = new GroupBox
       {
-        Control control = graphMethodPanel.Controls[0];
+        Text = "Р РµР·СѓР»СЊС‚Р°С‚С‹ РІС‹С‡РёСЃР»РµРЅРёР№",
+        Dock = DockStyle.Fill,
+        Padding = new Padding(10)
+      };
 
-        graphMethodPanel.Controls.RemoveAt(0);
-        control.Dispose();
-      }
-
-      var availableMethods = new List<string>();
-
-      if (checkBoxRectangles.Checked && rectangleResult != null)
-        availableMethods.Add("Прямоугольники");
-
-      if (checkBoxTrapezoids.Checked && trapezoidResult != null)
-        availableMethods.Add("Трапеции");
-
-      if (checkBoxSimpson.Checked && simpsonResult != null)
-        availableMethods.Add("Симпсона");
-
-      if (availableMethods.Count == 0)
+      var resultsFlow = new FlowLayoutPanel
       {
-        selectedGraphMethod = null;
-        panelGraph.Invalidate();
-        return;
-      }
+        Dock = DockStyle.Fill,
+        FlowDirection = FlowDirection.TopDown,
+        WrapContents = false,
+        AutoScroll = true,
+        Padding = new Padding(5)
+      };
 
-      if (!availableMethods.Contains(selectedGraphMethod))
-        selectedGraphMethod = availableMethods[0];
+      labelRectanglesResult = CreateResultLabel();
+      labelRectanglesN = CreateResultLabel();
+      labelTrapezoidsResult = CreateResultLabel();
+      labelTrapezoidsN = CreateResultLabel();
+      labelSimpsonResult = CreateResultLabel();
+      labelSimpsonN = CreateResultLabel();
 
-      foreach (string method in availableMethods)
+      resultsFlow.Controls.Add(CreateResultGroup(
+          "РњРµС‚РѕРґ РїСЂСЏРјРѕСѓРіРѕР»СЊРЅРёРєРѕРІ",
+          labelRectanglesResult,
+          labelRectanglesN));
+
+      resultsFlow.Controls.Add(CreateResultGroup(
+          "РњРµС‚РѕРґ С‚СЂР°РїРµС†РёР№",
+          labelTrapezoidsResult,
+          labelTrapezoidsN));
+
+      resultsFlow.Controls.Add(CreateResultGroup(
+          "РњРµС‚РѕРґ РЎРёРјРїСЃРѕРЅР°",
+          labelSimpsonResult,
+          labelSimpsonN));
+
+      resultsGroup.Controls.Add(resultsFlow);
+
+      center.Controls.Add(graphGroup, 0, 0);
+      center.Controls.Add(resultsGroup, 1, 0);
+      root.Controls.Add(center, 0, 2);
+
+      // РСЃС‚РѕСЂРёСЏ РІС‹С‡РёСЃР»РµРЅРёР№.
+      var historyGroup = new GroupBox
       {
-        Button button = new Button();
+        Text = "РСЃС‚РѕСЂРёСЏ РІС‹С‡РёСЃР»РµРЅРёР№",
+        Dock = DockStyle.Fill,
+        Padding = new Padding(8)
+      };
 
-        button.Text = method;
-        button.Tag = method;
-        button.AutoSize = true;
-        button.Height = 27;
-        button.Margin = new Padding(0, 0, 6, 0);
-        button.FlatStyle = FlatStyle.Standard;
-
-        button.Click += GraphMethodButton_Click;
-
-        graphMethodPanel.Controls.Add(button);
-      }
-
-      UpdateGraphMethodButtonStyles();
-      panelGraph.Invalidate();
-    }
-
-    // Обновление внешнего вида активной кнопки.
-    private void UpdateGraphMethodButtonStyles()
-    {
-      foreach (Control control in graphMethodPanel.Controls)
+      dataGridViewHistory = new DataGridView
       {
-        if (control is Button button)
-        {
-          bool isSelected =
-              button.Tag.ToString() == selectedGraphMethod;
+        Dock = DockStyle.Fill,
+        ReadOnly = true,
+        AllowUserToAddRows = false,
+        AllowUserToDeleteRows = false,
+        AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill,
+        RowHeadersVisible = false,
+        SelectionMode = DataGridViewSelectionMode.FullRowSelect
+      };
 
-          button.BackColor = isSelected
-              ? Color.LightSteelBlue
-              : SystemColors.Control;
+      dataGridViewHistory.Columns.Add("method", "РњРµС‚РѕРґ");
+      dataGridViewHistory.Columns.Add("result", "Р—РЅР°С‡РµРЅРёРµ РёРЅС‚РµРіСЂР°Р»Р°");
+      dataGridViewHistory.Columns.Add("n", "Р Р°Р·Р±РёРµРЅРёСЏ");
+      dataGridViewHistory.Columns.Add("epsilon", "РўРѕС‡РЅРѕСЃС‚СЊ");
 
-          button.Font = new Font(
-              button.Font,
-              isSelected ? FontStyle.Bold : FontStyle.Regular);
-        }
-      }
-    }
+      historyGroup.Controls.Add(dataGridViewHistory);
+      root.Controls.Add(historyGroup, 0, 3);
 
-    // Переключение отображаемого метода.
-    private void GraphMethodButton_Click(object sender, EventArgs e)
-    {
-      if (!(sender is Button button))
-        return;
+      // РљРЅРѕРїРєРё Рё РјРµРЅСЋ.
+      var menu = new MenuStrip();
 
-      selectedGraphMethod = button.Tag.ToString();
+      var fileMenu = new ToolStripMenuItem("Р¤Р°Р№Р»");
+      var exitItem = new ToolStripMenuItem("Р’С‹С…РѕРґ");
+      exitItem.Click += (_, _) => Close();
+      fileMenu.DropDownItems.Add(exitItem);
 
-      UpdateGraphMethodButtonStyles();
-      panelGraph.Invalidate();
-    }
+      var helpMenu = new ToolStripMenuItem("РЎРїСЂР°РІРєР°");
+      var aboutItem = new ToolStripMenuItem("Рћ РїСЂРѕРіСЂР°РјРјРµ");
+      aboutItem.Click += (_, _) =>
+          MessageBox.Show(
+              "РџСЂРѕРіСЂР°РјРјР° РґР»СЏ С‡РёСЃР»РµРЅРЅРѕРіРѕ РІС‹С‡РёСЃР»РµРЅРёСЏ РѕРїСЂРµРґРµР»С‘РЅРЅС‹С… РёРЅС‚РµРіСЂР°Р»РѕРІ.",
+              "Рћ РїСЂРѕРіСЂР°РјРјРµ",
+              MessageBoxButtons.OK,
+              MessageBoxIcon.Information);
 
-    // Изменение выбранных методов после расчёта.
-    private void MethodCheckBox_CheckedChanged(
-        object sender,
-        EventArgs e)
-    {
-      if (!isCalculating)
-        RefreshGraphMethodButtons();
-    }
+      helpMenu.DropDownItems.Add(aboutItem);
+      menu.Items.AddRange(new ToolStripItem[] { fileMenu, helpMenu });
 
-    // Ограничение количества знаков после точки или запятой.
-    // Работает как при вводе, так и при вставке текста.
-    private void Epsilon_TextChanged(object sender, EventArgs e)
-    {
-      if (isAdjustingEpsilon)
-        return;
+      MainMenuStrip = menu;
+      Controls.Add(menu);
+      menu.BringToFront();
 
-      string text = textBoxEpsilon.Text;
-
-      int separatorIndex = text.IndexOfAny(new[] { '.', ',' });
-
-      if (separatorIndex >= 0)
+      var buttons = new FlowLayoutPanel
       {
-        int decimalDigits = text.Length - separatorIndex - 1;
+        Dock = DockStyle.Bottom,
+        Height = 48,
+        FlowDirection = FlowDirection.RightToLeft,
+        Padding = new Padding(5)
+      };
 
-        if (decimalDigits > MaxPrecisionDigits)
-        {
-          int cursorPosition = textBoxEpsilon.SelectionStart;
+      buttonCalculate = new Button
+      {
+        Text = "Р Р°СЃСЃС‡РёС‚Р°С‚СЊ",
+        Width = 130,
+        Height = 32
+      };
 
-          string correctedText = text.Substring(
-              0,
-              separatorIndex + MaxPrecisionDigits + 1);
+      buttonGenerate = new Button
+      {
+        Text = "РЎР»СѓС‡Р°Р№РЅС‹Рµ РґР°РЅРЅС‹Рµ",
+        Width = 150,
+        Height = 32
+      };
 
-          isAdjustingEpsilon = true;
+      buttonClear = new Button
+      {
+        Text = "РћС‡РёСЃС‚РёС‚СЊ",
+        Width = 100,
+        Height = 32
+      };
 
-          textBoxEpsilon.Text = correctedText;
+      buttonCalculate.Click += async (_, _) => await CalculateAsync();
+      buttonGenerate.Click += (_, _) => GenerateData();
+      buttonClear.Click += (_, _) => ClearData();
 
-          textBoxEpsilon.SelectionStart =
-              Math.Min(cursorPosition, correctedText.Length);
+      buttons.Controls.Add(buttonCalculate);
+      buttons.Controls.Add(buttonGenerate);
+      buttons.Controls.Add(buttonClear);
 
-          isAdjustingEpsilon = false;
-        }
-      }
-
-      if (!isCalculating)
-        ClearCalculationState();
-    }
-
-    // Очистка всех предыдущих результатов.
-    private void ClearCalculationState()
-    {
-      rectangleResult = null;
-      trapezoidResult = null;
-      simpsonResult = null;
-
-      selectedGraphMethod = null;
+      Controls.Add(buttons);
+      buttons.BringToFront();
 
       ResetResults();
-
-      if (dataGridViewHistory != null)
-        dataGridViewHistory.Rows.Clear();
-
-      RefreshGraphMethodButtons();
-
-      panelGraph.Invalidate();
     }
 
-    // Сброс результатов при изменении исходных данных.
-    private void Input_TextChanged(object sender, EventArgs e)
+    private static TextBox CreateInput(string value, int width)
     {
-      if (!isCalculating)
-        ClearCalculationState();
+      return new TextBox
+      {
+        Text = value,
+        Width = width,
+        Font = new Font("Segoe UI", 10)
+      };
     }
 
-    // Отрисовка графика.
-    private void PanelGraph_Paint(object sender, PaintEventArgs e)
+    private static Control CreateInputGroup(string caption, TextBox input)
     {
-      string functionText = textBoxFunction.Text.Trim();
-
-      if (string.IsNullOrWhiteSpace(functionText) ||
-          string.IsNullOrWhiteSpace(textBoxA.Text) ||
-          string.IsNullOrWhiteSpace(textBoxB.Text))
+      var panel = new Panel
       {
-        DrawMessage(
-            e.Graphics,
-            "Введите функцию и границы интегрирования.");
+        Width = input.Width + 12,
+        Height = 65,
+        Margin = new Padding(5)
+      };
 
-        return;
-      }
-
-      if (!TryParseNumber(textBoxA.Text, out double a) ||
-          !TryParseNumber(textBoxB.Text, out double b))
+      var label = new Label
       {
-        DrawMessage(
-            e.Graphics,
-            "Проверьте правильность границ интегрирования.");
+        Text = caption,
+        Dock = DockStyle.Top,
+        Height = 25
+      };
 
-        return;
-      }
+      input.Location = new Point(0, 27);
 
-      if (!double.IsFinite(a) ||
-          !double.IsFinite(b) ||
-          a == b)
-      {
-        DrawMessage(
-            e.Graphics,
-            "Границы должны быть конечными и различными.");
+      panel.Controls.Add(input);
+      panel.Controls.Add(label);
 
-        return;
-      }
-
-      if (selectedGraphMethod == null)
-      {
-        DrawMessage(
-            e.Graphics,
-            "Нажмите «Рассчитать», чтобы построить график.");
-
-        return;
-      }
-
-      try
-      {
-        Func<double, double> function =
-            FunctionParser.CreateFunction(functionText);
-
-        int n = 0;
-
-        if (selectedGraphMethod == "Прямоугольники" &&
-            rectangleResult != null)
-        {
-          n = rectangleResult.Subintervals;
-        }
-        else if (selectedGraphMethod == "Трапеции" &&
-                 trapezoidResult != null)
-        {
-          n = trapezoidResult.Subintervals;
-        }
-        else if (selectedGraphMethod == "Симпсона" &&
-                 simpsonResult != null)
-        {
-          n = simpsonResult.Subintervals;
-        }
-
-        GraphRenderer.Draw(
-            e.Graphics,
-            panelGraph.ClientRectangle,
-            function,
-            a,
-            b,
-            selectedGraphMethod,
-            n);
-      }
-      catch (Exception ex)
-      {
-        DrawMessage(
-            e.Graphics,
-            "Ошибка построения графика: " + ex.Message);
-      }
+      return panel;
     }
 
-    // Асинхронный обработчик меню «Рассчитать».
-    private async void CalculateToolStripMenuItem_Click(
-        object sender,
-        EventArgs e)
+    private static Label CreateResultLabel()
+    {
+      return new Label
+      {
+        Text = "вЂ”",
+        AutoSize = true,
+        Font = new Font("Segoe UI", 9)
+      };
+    }
+
+    private static Control CreateResultGroup(
+        string title,
+        Label result,
+        Label n)
+    {
+      var group = new GroupBox
+      {
+        Text = title,
+        Width = 330,
+        Height = 85,
+        Margin = new Padding(3)
+      };
+
+      result.Location = new Point(10, 25);
+      n.Location = new Point(10, 50);
+
+      group.Controls.Add(result);
+      group.Controls.Add(n);
+
+      return group;
+    }
+
+    private async Task CalculateAsync()
     {
       if (isCalculating)
         return;
 
-      isCalculating = true;
+      if (!TryReadInput(
+          out Func<double, double> function,
+          out double a,
+          out double b,
+          out double epsilon))
+        return;
 
-      ClearCalculationState();
-      SetCalculationControlsEnabled(false);
+      dataGridViewHistory.Rows.Clear();
+
+      bool calculateRectangles = checkBoxRectangles.Checked;
+      bool calculateTrapezoids = checkBoxTrapezoids.Checked;
+      bool calculateSimpson = checkBoxSimpson.Checked;
+
+      if (!calculateRectangles &&
+          !calculateTrapezoids &&
+          !calculateSimpson)
+      {
+        MessageBox.Show("Р’С‹Р±РµСЂРё С…РѕС‚СЏ Р±С‹ РѕРґРёРЅ РјРµС‚РѕРґ.");
+        return;
+      }
+
+      isCalculating = true;
+      buttonCalculate.Enabled = false;
+
+      currentFunction = function;
+      currentA = a;
+      currentB = b;
+
+      rectangleResult = null;
+      trapezoidResult = null;
+      simpsonResult = null;
+
+      ResetResults();
+      panelGraph.Invalidate();
 
       try
       {
-        string functionText = textBoxFunction.Text.Trim();
+        IntegralResult newRectangleResult = null;
+        IntegralResult newTrapezoidResult = null;
+        IntegralResult newSimpsonResult = null;
 
-        if (string.IsNullOrWhiteSpace(functionText))
-          throw new ArgumentException("Введите функцию.");
-
-        if (!TryParseNumber(textBoxA.Text, out double a))
-          throw new ArgumentException(
-              "Введите корректную левую границу.");
-
-        if (!TryParseNumber(textBoxB.Text, out double b))
-          throw new ArgumentException(
-              "Введите корректную правую границу.");
-
-        if (!double.IsFinite(a) || !double.IsFinite(b))
-          throw new ArgumentException(
-              "Границы должны быть конечными числами.");
-
-        if (a == b)
-          throw new ArgumentException(
-              "Границы интегрирования не должны совпадать.");
-
-        if (!TryParseNumber(textBoxEpsilon.Text, out double epsilon) ||
-            !double.IsFinite(epsilon) ||
-            epsilon <= 0)
+        await Task.Run(() =>
         {
-          throw new ArgumentException(
-              "Введите корректную положительную точность.");
-        }
-
-        bool useRectangles = checkBoxRectangles.Checked;
-        bool useTrapezoids = checkBoxTrapezoids.Checked;
-        bool useSimpson = checkBoxSimpson.Checked;
-
-        if (!useRectangles && !useTrapezoids && !useSimpson)
-        {
-          throw new ArgumentException(
-              "Выберите хотя бы один метод интегрирования.");
-        }
-
-        var results = await Task.Run(() =>
-        {
-          Func<double, double> function =
-              FunctionParser.CreateFunction(functionText);
-
-          function(a);
-          function(b);
-          function(a + (b - a) / 2.0);
-
-          IntegralResult rectangles = null;
-          IntegralResult trapezoids = null;
-          IntegralResult simpson = null;
-
-          if (useRectangles)
+          if (calculateRectangles)
           {
-            rectangles =
+            newRectangleResult =
                 IntegralCalculator.RectangleMethod(
                     function, a, b, epsilon);
           }
 
-          if (useTrapezoids)
+          if (calculateTrapezoids)
           {
-            trapezoids =
+            newTrapezoidResult =
                 IntegralCalculator.TrapezoidMethod(
                     function, a, b, epsilon);
           }
 
-          if (useSimpson)
+          if (calculateSimpson)
           {
-            simpson =
+            newSimpsonResult =
                 IntegralCalculator.SimpsonMethod(
                     function, a, b, epsilon);
           }
-
-          return (
-              rectangles,
-              trapezoids,
-              simpson
-          );
         });
 
-        rectangleResult = results.rectangles;
-        trapezoidResult = results.trapezoids;
-        simpsonResult = results.simpson;
+        rectangleResult = newRectangleResult;
+        trapezoidResult = newTrapezoidResult;
+        simpsonResult = newSimpsonResult;
 
         if (rectangleResult != null)
         {
-          ShowResult(
-              "Прямоугольники",
-              rectangleResult,
-              labelRectanglesResult,
-              labelRectanglesN);
+          labelRectanglesResult.Text =
+              $"РРЅС‚РµРіСЂР°Р»: {rectangleResult.Value:G12}";
+
+          labelRectanglesN.Text =
+              $"РљРѕР»РёС‡РµСЃС‚РІРѕ СЂР°Р·Р±РёРµРЅРёР№: {rectangleResult.Subintervals}";
+
+          dataGridViewHistory.Rows.Add(
+              "РџСЂСЏРјРѕСѓРіРѕР»СЊРЅРёРєРѕРІ",
+              rectangleResult.Value,
+              rectangleResult.Subintervals,
+              epsilon);
         }
 
         if (trapezoidResult != null)
         {
-          ShowResult(
-              "Трапеции",
-              trapezoidResult,
-              labelTrapezoidsResult,
-              labelTrapezoidsN);
+          labelTrapezoidsResult.Text =
+              $"РРЅС‚РµРіСЂР°Р»: {trapezoidResult.Value:G12}";
+
+          labelTrapezoidsN.Text =
+              $"РљРѕР»РёС‡РµСЃС‚РІРѕ СЂР°Р·Р±РёРµРЅРёР№: {trapezoidResult.Subintervals}";
+
+          dataGridViewHistory.Rows.Add(
+              "РўСЂР°РїРµС†РёР№",
+              trapezoidResult.Value,
+              trapezoidResult.Subintervals,
+              epsilon);
         }
 
         if (simpsonResult != null)
         {
-          ShowResult(
-              "Симпсона",
-              simpsonResult,
-              labelSimpsonResult,
-              labelSimpsonN);
+          labelSimpsonResult.Text =
+              $"РРЅС‚РµРіСЂР°Р»: {simpsonResult.Value:G12}";
+
+          labelSimpsonN.Text =
+              $"РљРѕР»РёС‡РµСЃС‚РІРѕ СЂР°Р·Р±РёРµРЅРёР№: {simpsonResult.Subintervals}";
+
+          dataGridViewHistory.Rows.Add(
+              "РЎРёРјРїСЃРѕРЅР°",
+              simpsonResult.Value,
+              simpsonResult.Subintervals,
+              epsilon);
         }
 
-        RefreshGraphMethodButtons();
         panelGraph.Invalidate();
-
-        MessageBox.Show(
-            "Вычисления успешно завершены.",
-            "Результат",
-            MessageBoxButtons.OK,
-            MessageBoxIcon.Information);
       }
       catch (Exception ex)
       {
-        ClearCalculationState();
-
         MessageBox.Show(
             ex.Message,
-            "Ошибка вычисления",
+            "РћС€РёР±РєР° РІС‹С‡РёСЃР»РµРЅРёСЏ",
             MessageBoxButtons.OK,
-            MessageBoxIcon.Warning);
+            MessageBoxIcon.Error);
       }
       finally
       {
         isCalculating = false;
-        SetCalculationControlsEnabled(true);
+        buttonCalculate.Enabled = true;
       }
     }
 
-    // Блокировка элементов на время вычислений.
-    private void SetCalculationControlsEnabled(bool enabled)
+    private bool TryReadInput(
+        out Func<double, double> function,
+        out double a,
+        out double b,
+        out double epsilon)
     {
-      textBoxFunction.Enabled = enabled;
-      textBoxA.Enabled = enabled;
-      textBoxB.Enabled = enabled;
-      textBoxEpsilon.Enabled = enabled;
+      function = null;
+      a = b = epsilon = 0;
 
-      checkBoxRectangles.Enabled = enabled;
-      checkBoxTrapezoids.Enabled = enabled;
-      checkBoxSimpson.Enabled = enabled;
+      if (!TryParseNumber(textBoxA.Text, out a) ||
+          !TryParseNumber(textBoxB.Text, out b) ||
+          !TryParseNumber(textBoxEpsilon.Text, out epsilon))
+      {
+        MessageBox.Show("РџСЂРѕРІРµСЂСЊ С‡РёСЃР»РѕРІС‹Рµ Р·РЅР°С‡РµРЅРёСЏ РіСЂР°РЅРёС† Рё С‚РѕС‡РЅРѕСЃС‚Рё.");
+        return false;
+      }
 
-      рассчитатьToolStripMenuItem.Enabled = enabled;
-      сгенерироватьДанныеToolStripMenuItem.Enabled = enabled;
-      очиститьToolStripMenuItem.Enabled = enabled;
-      выходToolStripMenuItem.Enabled = enabled;
+      if (a >= b)
+      {
+        MessageBox.Show("Р›РµРІР°СЏ РіСЂР°РЅРёС†Р° РґРѕР»Р¶РЅР° Р±С‹С‚СЊ РјРµРЅСЊС€Рµ РїСЂР°РІРѕР№.");
+        return false;
+      }
+
+      if (epsilon <= 0)
+      {
+        MessageBox.Show("РўРѕС‡РЅРѕСЃС‚СЊ РґРѕР»Р¶РЅР° Р±С‹С‚СЊ РїРѕР»РѕР¶РёС‚РµР»СЊРЅРѕР№.");
+        return false;
+      }
+
+      try
+      {
+        function = FunctionParser.CreateFunction(textBoxFunction.Text);
+        return true;
+      }
+      catch (Exception ex)
+      {
+        MessageBox.Show("РћС€РёР±РєР° РІ С„СѓРЅРєС†РёРё: " + ex.Message);
+        return false;
+      }
     }
 
-    // Генератор случайных данных.
-    private void GenerateDataToolStripMenuItem_Click(
-        object sender,
-        EventArgs e)
+    private static bool TryParseNumber(string value, out double result)
     {
-      string[] functions =
-      {
-                "Sin(x)",
-                "Cos(x)",
-                "Sin(x) + Cos(x)",
-                "Sin(2*x) + x",
-                "Cos(x) + x^2",
-                "3*Sin(x) - 2*Cos(x)",
-                "x^2 + 3*x - 5",
-                "x^3 - 2*x + 1",
-                "2*x^2 + 3*x - 4",
-                "Sin(x) + x^2",
-                "Cos(2*x) - x",
-                "Sin(x)*Cos(x)"
-            };
+      value = value.Trim().Replace(',', '.');
 
-      string function =
-          functions[random.Next(functions.Length)];
-
-      int a = random.Next(-5, 1);
-      int b = random.Next(1, 7);
-
-      string[] precisions =
-      {
-                "0.01",
-                "0.001",
-                "0.0001"
-            };
-
-      string epsilon =
-          precisions[random.Next(precisions.Length)];
-
-      textBoxFunction.Text = function;
-      textBoxA.Text = a.ToString();
-      textBoxB.Text = b.ToString();
-      textBoxEpsilon.Text = epsilon;
+      return double.TryParse(
+          value,
+          NumberStyles.Float,
+          CultureInfo.InvariantCulture,
+          out result);
     }
 
-    // Очистка входных данных и результатов.
-    private void ClearToolStripMenuItem_Click(
-        object sender,
-        EventArgs e)
+    private void PanelGraph_Paint(object sender, PaintEventArgs e)
+    {
+      if (currentFunction == null || currentA >= currentB)
+        return;
+
+      Graphics g = e.Graphics;
+      g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+
+      Rectangle plot = new Rectangle(
+          55,
+          15,
+          Math.Max(50, panelGraph.ClientSize.Width - 75),
+          Math.Max(50, panelGraph.ClientSize.Height - 55));
+
+      const int samples = 500;
+
+      double yMin = 0;
+      double yMax = 0;
+
+      // РћРїСЂРµРґРµР»СЏРµРј РґРёР°РїР°Р·РѕРЅ Р·РЅР°С‡РµРЅРёР№ С„СѓРЅРєС†РёРё.
+      for (int i = 0; i <= samples; i++)
+      {
+        double x = currentA + (currentB - currentA) * i / samples;
+
+        try
+        {
+          double y = currentFunction(x);
+
+          if (double.IsNaN(y) || double.IsInfinity(y))
+            continue;
+
+          yMin = Math.Min(yMin, y);
+          yMax = Math.Max(yMax, y);
+        }
+        catch
+        {
+          // РџСЂРѕРїСѓСЃРєР°РµРј С‚РѕС‡РєРё, РІ РєРѕС‚РѕСЂС‹С… С„СѓРЅРєС†РёСЏ РЅРµ РѕРїСЂРµРґРµР»РµРЅР°.
+        }
+      }
+
+      if (Math.Abs(yMax - yMin) < 0.000001)
+      {
+        yMin -= 1;
+        yMax += 1;
+      }
+
+      double padding = (yMax - yMin) * 0.12;
+      yMin -= padding;
+      yMax += padding;
+
+      DrawGrid(g, plot, yMin, yMax);
+
+      // Р РёСЃСѓРµРј С‚РѕР»СЊРєРѕ РІС‹Р±СЂР°РЅРЅС‹Р№ РјРµС‚РѕРґ.
+      switch (comboBoxGraphMethod.SelectedIndex)
+      {
+        case 0:
+          DrawRectangles(g, plot, yMin, yMax, rectangleResult);
+          break;
+
+        case 1:
+          DrawTrapezoids(g, plot, yMin, yMax, trapezoidResult);
+          break;
+
+        case 2:
+          DrawSimpson(g, plot, yMin, yMax, simpsonResult);
+          break;
+      }
+
+      // РџРѕРІРµСЂС… РїСЂРёР±Р»РёР¶РµРЅРёСЏ СЂРёСЃСѓРµРј РёСЃС…РѕРґРЅСѓСЋ С„СѓРЅРєС†РёСЋ.
+      using (Pen functionPen = new Pen(Color.DarkBlue, 2))
+      {
+        PointF? previous = null;
+
+        for (int i = 0; i <= samples; i++)
+        {
+          double x = currentA + (currentB - currentA) * i / samples;
+
+          try
+          {
+            double y = currentFunction(x);
+
+            if (double.IsNaN(y) || double.IsInfinity(y))
+            {
+              previous = null;
+              continue;
+            }
+
+            PointF point = new PointF(
+                MapX(x, plot),
+                MapY(y, plot, yMin, yMax));
+
+            if (previous.HasValue)
+              g.DrawLine(functionPen, previous.Value, point);
+
+            previous = point;
+          }
+          catch
+          {
+            previous = null;
+          }
+        }
+      }
+
+      DrawAxisLabels(g, plot, yMin, yMax);
+    }
+
+    private static float MapX(double x, Rectangle plot)
+    {
+      return plot.Left +
+          (float)((x) / 1.0) * 0;
+    }
+
+    private float ConvertX(double x, Rectangle plot)
+    {
+      return plot.Left +
+          (float)((x - currentA) / (currentB - currentA) * plot.Width);
+    }
+
+    private static float MapY(
+        double y,
+        Rectangle plot,
+        double yMin,
+        double yMax)
+    {
+      return plot.Bottom -
+          (float)((y - yMin) / (yMax - yMin) * plot.Height);
+    }
+
+    private void DrawGrid(
+        Graphics g,
+        Rectangle plot,
+        double yMin,
+        double yMax)
+    {
+      using (Pen gridPen = new Pen(Color.FromArgb(225, 225, 225)))
+      using (Pen axisPen = new Pen(Color.Gray, 1.5f))
+      using (Font font = new Font("Segoe UI", 8))
+      using (Brush brush = new SolidBrush(Color.DimGray))
+      {
+        for (int i = 0; i <= 5; i++)
+        {
+          float x = plot.Left + plot.Width * i / 5f;
+          float y = plot.Top + plot.Height * i / 5f;
+
+          g.DrawLine(gridPen, x, plot.Top, x, plot.Bottom);
+          g.DrawLine(gridPen, plot.Left, y, plot.Right, y);
+
+          double xValue = currentA +
+              (currentB - currentA) * i / 5.0;
+
+          double yValue = yMax -
+              (yMax - yMin) * i / 5.0;
+
+          g.DrawString(xValue.ToString("G3"), font, brush,
+              x - 15, plot.Bottom + 5);
+
+          g.DrawString(yValue.ToString("G3"), font, brush,
+              2, y - 8);
+        }
+
+        float zeroY = MapY(0, plot, yMin, yMax);
+
+        if (zeroY >= plot.Top && zeroY <= plot.Bottom)
+          g.DrawLine(axisPen, plot.Left, zeroY, plot.Right, zeroY);
+
+        if (currentA <= 0 && currentB >= 0)
+        {
+          float zeroX = ConvertX(0, plot);
+          g.DrawLine(axisPen, zeroX, plot.Top, zeroX, plot.Bottom);
+        }
+      }
+    }
+
+    private void DrawAxisLabels(
+        Graphics g,
+        Rectangle plot,
+        double yMin,
+        double yMax)
+    {
+      using (Font font = new Font("Segoe UI", 9, FontStyle.Bold))
+      using (Brush brush = new SolidBrush(Color.Black))
+      {
+        g.DrawString("X", font, brush, plot.Right - 5, plot.Bottom + 23);
+        g.DrawString("Y", font, brush, 25, plot.Top - 5);
+      }
+    }
+
+    private void DrawRectangles(
+        Graphics g,
+        Rectangle plot,
+        double yMin,
+        double yMax,
+        IntegralResult result)
+    {
+      if (result == null || result.Subintervals <= 0)
+        return;
+
+      int n = Math.Min(result.Subintervals, 200);
+      double h = (currentB - currentA) / n;
+
+      using (Brush fill = new SolidBrush(Color.FromArgb(65, 40, 150, 220)))
+      using (Pen outline = new Pen(Color.SteelBlue, 1))
+      {
+        for (int i = 0; i < n; i++)
+        {
+          double x0 = currentA + i * h;
+          double x1 = x0 + h;
+          double xm = (x0 + x1) / 2;
+
+          try
+          {
+            double y = currentFunction(xm);
+
+            PointF[] points =
+            {
+                    new PointF(ConvertX(x0, plot), MapY(0, plot, yMin, yMax)),
+                    new PointF(ConvertX(x0, plot), MapY(y, plot, yMin, yMax)),
+                    new PointF(ConvertX(x1, plot), MapY(y, plot, yMin, yMax)),
+                    new PointF(ConvertX(x1, plot), MapY(0, plot, yMin, yMax))
+                };
+
+            g.FillPolygon(fill, points);
+            g.DrawPolygon(outline, points);
+          }
+          catch
+          {
+            // РџСЂРѕРїСѓСЃРєР°РµРј РЅРµРґРѕРїСѓСЃС‚РёРјС‹Рµ СѓС‡Р°СЃС‚РєРё.
+          }
+        }
+      }
+    }
+
+    private void DrawTrapezoids(
+        Graphics g,
+        Rectangle plot,
+        double yMin,
+        double yMax,
+        IntegralResult result)
+    {
+      if (result == null || result.Subintervals <= 0)
+        return;
+
+      int n = Math.Min(result.Subintervals, 200);
+      double h = (currentB - currentA) / n;
+
+      using (Brush fill = new SolidBrush(Color.FromArgb(65, 50, 180, 100)))
+      using (Pen outline = new Pen(Color.SeaGreen, 1))
+      {
+        for (int i = 0; i < n; i++)
+        {
+          double x0 = currentA + i * h;
+          double x1 = x0 + h;
+
+          try
+          {
+            double y0 = currentFunction(x0);
+            double y1 = currentFunction(x1);
+
+            PointF[] points =
+            {
+                    new PointF(ConvertX(x0, plot), MapY(0, plot, yMin, yMax)),
+                    new PointF(ConvertX(x0, plot), MapY(y0, plot, yMin, yMax)),
+                    new PointF(ConvertX(x1, plot), MapY(y1, plot, yMin, yMax)),
+                    new PointF(ConvertX(x1, plot), MapY(0, plot, yMin, yMax))
+                };
+
+            g.FillPolygon(fill, points);
+            g.DrawPolygon(outline, points);
+          }
+          catch
+          {
+            // РџСЂРѕРїСѓСЃРєР°РµРј РЅРµРґРѕРїСѓСЃС‚РёРјС‹Рµ СѓС‡Р°СЃС‚РєРё.
+          }
+        }
+      }
+    }
+
+    private void DrawSimpson(
+        Graphics g,
+        Rectangle plot,
+        double yMin,
+        double yMax,
+        IntegralResult result)
+    {
+      if (result == null || result.Subintervals < 2)
+        return;
+
+      int n = Math.Min(result.Subintervals, 200);
+
+      if (n % 2 != 0)
+        n--;
+
+      double h = (currentB - currentA) / n;
+
+      using (Brush fill = new SolidBrush(Color.FromArgb(65, 180, 100, 210)))
+      using (Pen outline = new Pen(Color.MediumPurple, 1.5f))
+      {
+        for (int i = 0; i < n; i += 2)
+        {
+          double x0 = currentA + i * h;
+          double x2 = x0 + 2 * h;
+
+          try
+          {
+            double y0 = currentFunction(x0);
+            double y1 = currentFunction(x0 + h);
+            double y2 = currentFunction(x2);
+
+            var points = new System.Collections.Generic.List<PointF>
+                {
+                    new PointF(ConvertX(x0, plot), MapY(0, plot, yMin, yMax))
+                };
+
+            // РЎС‚СЂРѕРёРј РїР°СЂР°Р±РѕР»Сѓ С‡РµСЂРµР· С‚СЂРё С‚РѕС‡РєРё РЎРёРјРїСЃРѕРЅР°.
+            for (int j = 0; j <= 20; j++)
+            {
+              double t = 2.0 * j / 20.0;
+
+              double y =
+                  y0 * (t - 1) * (t - 2) / 2.0
+                  - y1 * t * (t - 2)
+                  + y2 * t * (t - 1) / 2.0;
+
+              double x = x0 + t * h;
+
+              points.Add(new PointF(
+                  ConvertX(x, plot),
+                  MapY(y, plot, yMin, yMax)));
+            }
+
+            points.Add(new PointF(
+                ConvertX(x2, plot),
+                MapY(0, plot, yMin, yMax)));
+
+            PointF[] polygon = points.ToArray();
+
+            g.FillPolygon(fill, polygon);
+            g.DrawPolygon(outline, polygon);
+          }
+          catch
+          {
+            // РџСЂРѕРїСѓСЃРєР°РµРј РЅРµРґРѕРїСѓСЃС‚РёРјС‹Рµ СѓС‡Р°СЃС‚РєРё.
+          }
+        }
+      }
+    }
+
+    private void GenerateData()
+    {
+      var functions = new (string Formula, double A, double B)[]
+      {
+        ("sin(x)", -6, 6),
+        ("cos(x)", -6, 6),
+        ("x^2 - 2*x + 1", -4, 4),
+        ("x^3 - x", -2, 2),
+        ("sqrt(x + 5)", -4, 5),
+        ("log(x + 6)", -5, 5),
+        ("abs(x)", -5, 5),
+        ("exp(0.2*x)", -5, 5),
+        ("1/(x^2 + 1)", -5, 5),
+        ("sin(x) + x/2", -6, 6)
+      };
+
+      var selected = functions[random.Next(functions.Length)];
+
+      textBoxFunction.Text = selected.Formula;
+
+      double a = selected.A + random.NextDouble() * 2;
+      double b = selected.B - random.NextDouble() * 2;
+
+      textBoxA.Text = a.ToString("F2", CultureInfo.InvariantCulture);
+      textBoxB.Text = b.ToString("F2", CultureInfo.InvariantCulture);
+
+      string[] epsilons =
+      {
+        "0.01",
+        "0.001",
+        "0.0001"
+    };
+
+      textBoxEpsilon.Text = epsilons[random.Next(epsilons.Length)];
+
+      currentFunction = null;
+      rectangleResult = null;
+      trapezoidResult = null;
+      simpsonResult = null;
+
+      ResetResults();
+      panelGraph.Invalidate();
+    }
+
+    private void ClearData()
     {
       textBoxFunction.Clear();
       textBoxA.Clear();
       textBoxB.Clear();
       textBoxEpsilon.Clear();
 
-      ClearCalculationState();
+      currentFunction = null;
+      currentA = 0;
+      currentB = 0;
+
+      rectangleResult = null;
+      trapezoidResult = null;
+      simpsonResult = null;
+
+      // РџРѕР»РЅРѕСЃС‚СЊСЋ РѕС‡РёС‰Р°РµРј РёСЃС‚РѕСЂРёСЋ РІС‹С‡РёСЃР»РµРЅРёР№.
+      dataGridViewHistory.Rows.Clear();
+
+      // РЎР±СЂР°СЃС‹РІР°РµРј СЂРµР·СѓР»СЊС‚Р°С‚С‹ Рё РіСЂР°С„РёРє.
+      ResetResults();
+      panelGraph.Invalidate();
     }
 
-    // Выход из приложения.
-    private void ExitToolStripMenuItem_Click(
-        object sender,
-        EventArgs e)
-    {
-      Close();
-    }
-
-    // Информация о программе.
-    private void AboutToolStripMenuItem_Click(
-        object sender,
-        EventArgs e)
-    {
-      MessageBox.Show(
-          "Программа для вычисления определённого интеграла.\n\n" +
-          "Доступные методы:\n" +
-          "• Метод средних прямоугольников\n" +
-          "• Метод трапеций\n" +
-          "• Метод Симпсона\n\n" +
-          "Для подбора количества разбиений используется " +
-          "оценка погрешности по правилу Рунге.",
-          "О программе",
-          MessageBoxButtons.OK,
-          MessageBoxIcon.Information);
-    }
-
-    // Вывод результата и заполнение истории.
-    private void ShowResult(
-        string methodName,
-        IntegralResult result,
-        Label resultLabel,
-        Label nLabel)
-    {
-      resultLabel.Text =
-          methodName + ": " +
-          result.Value.ToString(
-              "G12",
-              CultureInfo.InvariantCulture);
-
-      nLabel.Text =
-          "Количество разбиений: " + result.Subintervals;
-
-      foreach (CalculationStep step in result.History)
-      {
-        int rowIndex = dataGridViewHistory.Rows.Add();
-
-        DataGridViewRow row =
-            dataGridViewHistory.Rows[rowIndex];
-
-        row.Cells["columnMethod"].Value = methodName;
-        row.Cells["columnIteration"].Value = step.Iteration;
-        row.Cells["columnN"].Value = step.Subintervals;
-
-        row.Cells["columnResult"].Value =
-            step.Value.ToString(
-                "G12",
-                CultureInfo.InvariantCulture);
-
-        row.Cells["columnError"].Value =
-            step.EstimatedError.HasValue
-                ? step.EstimatedError.Value.ToString(
-                    "G6",
-                    CultureInfo.InvariantCulture)
-                : "—";
-      }
-    }
-
-    // Сброс подписей с результатами.
     private void ResetResults()
     {
-      labelRectanglesResult.Text = "Прямоугольники: —";
-      labelRectanglesN.Text = "Количество разбиений: —";
+      labelRectanglesResult.Text = "РРЅС‚РµРіСЂР°Р»: вЂ”";
+      labelRectanglesN.Text = "РљРѕР»РёС‡РµСЃС‚РІРѕ СЂР°Р·Р±РёРµРЅРёР№: вЂ”";
 
-      labelTrapezoidsResult.Text = "Трапеции: —";
-      labelTrapezoidsN.Text = "Количество разбиений: —";
+      labelTrapezoidsResult.Text = "РРЅС‚РµРіСЂР°Р»: вЂ”";
+      labelTrapezoidsN.Text = "РљРѕР»РёС‡РµСЃС‚РІРѕ СЂР°Р·Р±РёРµРЅРёР№: вЂ”";
 
-      labelSimpsonResult.Text = "Симпсона: —";
-      labelSimpsonN.Text = "Количество разбиений: —";
-    }
-
-    // Преобразование числа с поддержкой точки и запятой.
-    private bool TryParseNumber(string text, out double value)
-    {
-      return double.TryParse(
-          text.Trim().Replace(',', '.'),
-          NumberStyles.Float,
-          CultureInfo.InvariantCulture,
-          out value);
-    }
-
-    // Сообщение внутри области графика.
-    private void DrawMessage(Graphics graphics, string message)
-    {
-      graphics.Clear(Color.White);
-
-      using (Font font = new Font("Arial", 10))
-      using (Brush brush = new SolidBrush(Color.Gray))
-      {
-        SizeF size = graphics.MeasureString(message, font);
-
-        float x = (panelGraph.Width - size.Width) / 2;
-        float y = (panelGraph.Height - size.Height) / 2;
-
-        graphics.DrawString(message, font, brush, x, y);
-      }
+      labelSimpsonResult.Text = "РРЅС‚РµРіСЂР°Р»: вЂ”";
+      labelSimpsonN.Text = "РљРѕР»РёС‡РµСЃС‚РІРѕ СЂР°Р·Р±РёРµРЅРёР№: вЂ”";
     }
   }
 }
